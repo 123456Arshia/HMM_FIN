@@ -1,0 +1,14 @@
+{
+  "schema": "globeeyes.hmm.model.v1",
+  "K": 2,
+  "d": 1,
+  "pi": [0.5, 0.5],
+  "A": [[0.85, 0.15], [0.20, 0.80]],
+  "emission": {
+    "type": "gaussian_diag",
+    "K": 2,
+    "d": 1,
+    "means": [[-1.0], [1.0]],
+    "variances": [[0.25], [0.25]]
+  }
+}

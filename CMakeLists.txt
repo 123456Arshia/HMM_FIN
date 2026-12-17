@@ -61,4 +61,12 @@ endif()
 if(GLOBEEYES_HMM_BUILD_TESTS)
   enable_testing()
   globeeyes_hmm_enable_tests()
+  if(GLOBEEYES_HMM_BUILD_APPS)
+    add_test(NAME hmm_cli COMMAND ${CMAKE_COMMAND}
+      "-Dinfer=$<TARGET_FILE:hmm_infer>"
+      "-Dinspect=$<TARGET_FILE:hmm_inspect>"
+      "-Dstream=$<TARGET_FILE:hmm_stream_demo>"
+      "-Dtrain=$<TARGET_FILE:hmm_train>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.cmake")
+  endif()
 endif()

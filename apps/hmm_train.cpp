@@ -1,47 +1,14 @@
+#include "observations.hpp"
+
 #include "globeeyes/hmm/algorithms/baum_welch.hpp"
 #include "globeeyes/hmm/io/model_serde.hpp"
 
-#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
 
-namespace {
-
-globeeyes::hmm::Vector parse_csv_vector(const std::string& line, int dim) {
-  globeeyes::hmm::Vector x(dim);
-  std::stringstream ss(line);
-  for (int i = 0; i < dim; ++i) {
-    std::string token;
-    if (!std::getline(ss, token, ',')) {
-      throw std::runtime_error("parse_csv_vector: not enough columns for dim");
-    }
-    x(i) = std::stod(token);
-  }
-  return x;
-}
-
-globeeyes::hmm::Observations load_csv(const std::string& path, int dim) {
-  std::ifstream in(path);
-  if (!in) {
-    throw std::runtime_error("failed to open CSV: " + path);
-  }
-
-  globeeyes::hmm::Observations obs;
-  std::string line;
-  while (std::getline(in, line)) {
-    if (line.empty()) {
-      continue;
-    }
-    obs.push_back(parse_csv_vector(line, dim));
-  }
-  return obs;
-}
-
-}  // namespace
-
 int main(int argc, char** argv) {
-  if (argc < 4) {
+  if (argc < 4 || argc > 5) {
     std::cerr << "usage: hmm_train <init_model.json> <observations.csv> <out_model.json> [max_iters]\n";
     return 2;
   }
@@ -49,11 +16,19 @@ int main(int argc, char** argv) {
   const std::string init_model_path = argv[1];
   const std::string csv_path = argv[2];
   const std::string out_model_path = argv[3];
-  const int max_iters = (argc >= 5) ? std::stoi(argv[4]) : 25;
 
   try {
+    int max_iters = 25;
+    if (argc == 5) {
+      std::istringstream arg(argv[4]);
+      if (!(arg >> max_iters) || max_iters <= 0 || !(arg >> std::ws).eof()) {
+        std::cerr << "error: max_iters must be a positive integer\n";
+        return 2;
+      }
+    }
+
     const auto initial = globeeyes::hmm::load_model_json(init_model_path);
-    const auto observations = load_csv(csv_path, initial.dim());
+    const auto observations = globeeyes::hmm::cli::load_csv(csv_path, initial.dim());
 
     globeeyes::hmm::BaumWelchOptions opts;
     opts.max_iters = max_iters;
