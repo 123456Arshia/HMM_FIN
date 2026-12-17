@@ -1,47 +1,34 @@
 #pragma once
 
-#include "globeeyes/hmm/api.hpp"
-#include "globeeyes/hmm/error.hpp"
-#include "globeeyes/hmm/model.hpp"
+#include "globeeyes/hmm/topology/detail/joint_hmm.hpp"
 
 #include <cstddef>
 #include <utility>
-#include <vector>
 
 namespace globeeyes::hmm {
 
-class HierarchicalHMM {
+// Levels run from root to leaf. Whenever an ancestor changes state, all
+// descendants restart from their priors. Observations follow the same order,
+// unless a single joint emission is supplied for all levels.
+class HierarchicalHMM : private detail::JointHMM {
  public:
-  explicit HierarchicalHMM(std::vector<Model> levels) : levels_(std::move(levels)) {
-    if (levels_.empty()) {
-      throw HMMError("HierarchicalHMM: must have at least one level");
-    }
-    for (const auto& m : levels_) {
-      m.validate();
-    }
-  }
+  explicit HierarchicalHMM(std::vector<Model> levels, std::unique_ptr<Emission> joint_emission = nullptr)
+      : JointHMM(Topology::Hierarchical, std::move(levels), std::move(joint_emission)) {}
 
-  std::size_t num_levels() const noexcept {
-    return levels_.size();
-  }
+  std::size_t num_levels() const noexcept { return components_.size(); }
 
   const Model& level(std::size_t idx) const {
-    if (idx >= levels_.size()) {
+    if (idx >= num_levels()) {
       throw HMMError("HierarchicalHMM::level: index out of range");
     }
-    return levels_[idx];
+    return components_[idx];
   }
 
-  ForwardBackwardResult smooth(const Observations&) const {
-    throw HMMError("HierarchicalHMM::smooth: not implemented");
-  }
-
-  ViterbiResult viterbi(const Observations&) const {
-    throw HMMError("HierarchicalHMM::viterbi: not implemented");
-  }
-
- private:
-  std::vector<Model> levels_;
+  using JointHMM::decode_state;
+  using JointHMM::dim;
+  using JointHMM::num_states;
+  using JointHMM::smooth;
+  using JointHMM::viterbi;
 };
 
 }  // namespace globeeyes::hmm

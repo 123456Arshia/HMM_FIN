@@ -26,6 +26,7 @@ add_library(globeeyes_hmm
   src/emissions/student_t.cpp
   src/features/extractor.cpp
   src/io/model_serde.cpp
+  src/topology/joint_hmm.cpp
 )
 
 add_library(globeeyes_hmm::globeeyes_hmm ALIAS globeeyes_hmm)

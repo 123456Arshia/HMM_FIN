@@ -1,47 +1,33 @@
 #pragma once
 
-#include "globeeyes/hmm/api.hpp"
-#include "globeeyes/hmm/error.hpp"
-#include "globeeyes/hmm/model.hpp"
+#include "globeeyes/hmm/topology/detail/joint_hmm.hpp"
 
 #include <cstddef>
 #include <utility>
-#include <vector>
 
 namespace globeeyes::hmm {
 
-class FactorialHMM {
+// Independent hidden chains. By default x concatenates one observation per
+// chain. A joint emission instead scores the full x for each state tuple.
+class FactorialHMM : private detail::JointHMM {
  public:
-  explicit FactorialHMM(std::vector<Model> chains) : chains_(std::move(chains)) {
-    if (chains_.empty()) {
-      throw HMMError("FactorialHMM: must have at least one chain");
-    }
-    for (const auto& m : chains_) {
-      m.validate();
-    }
-  }
+  explicit FactorialHMM(std::vector<Model> chains, std::unique_ptr<Emission> joint_emission = nullptr)
+      : JointHMM(Topology::Factorial, std::move(chains), std::move(joint_emission)) {}
 
-  std::size_t num_chains() const noexcept {
-    return chains_.size();
-  }
+  std::size_t num_chains() const noexcept { return components_.size(); }
 
   const Model& chain(std::size_t idx) const {
-    if (idx >= chains_.size()) {
+    if (idx >= num_chains()) {
       throw HMMError("FactorialHMM::chain: index out of range");
     }
-    return chains_[idx];
+    return components_[idx];
   }
 
-  ForwardBackwardResult smooth(const Observations&) const {
-    throw HMMError("FactorialHMM::smooth: not implemented");
-  }
-
-  ViterbiResult viterbi(const Observations&) const {
-    throw HMMError("FactorialHMM::viterbi: not implemented");
-  }
-
- private:
-  std::vector<Model> chains_;
+  using JointHMM::decode_state;
+  using JointHMM::dim;
+  using JointHMM::num_states;
+  using JointHMM::smooth;
+  using JointHMM::viterbi;
 };
 
 }  // namespace globeeyes::hmm

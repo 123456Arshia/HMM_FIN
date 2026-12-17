@@ -120,32 +120,49 @@ TEST_CASE("HiddenSemiMarkovModel validates normalized durations") {
   REQUIRE(hsmm.max_duration() == D);
 }
 
-TEST_CASE("HHMM and FHMM stubs construct but inference throws") {
-  using globeeyes::hmm::FactorialHMM;
-  using globeeyes::hmm::HierarchicalHMM;
-  using globeeyes::hmm::Matrix;
-  using globeeyes::hmm::Model;
-  using globeeyes::hmm::Vector;
-
-  const int K = 2;
-  const int d = 1;
-
-  Vector pi(K);
-  pi << 0.5, 0.5;
-  Matrix A(K, K);
-  A << 0.9, 0.1, 0.2, 0.8;
-
-  Matrix means(K, d);
+TEST_CASE("Single-component topologies match ordinary batch inference") {
+  using namespace globeeyes::hmm;
+  Matrix a(2, 2);
+  a << 0.9, 0.1, 0.2, 0.8;
+  Matrix means(2, 1);
   means << 0.0, 1.0;
-  Matrix vars(K, d);
-  vars << 1.0, 1.0;
-  auto emission = std::make_unique<globeeyes::hmm::GaussianDiagEmission>(means, vars);
-  const Model model = Model::from_probabilities(pi, A, std::move(emission));
+  auto emission = std::make_unique<GaussianDiagEmission>(means, Matrix::Ones(2, 1));
+  const Model model = Model::from_probabilities(Vector::Constant(2, 0.5), a, std::move(emission));
+  const Observations obs{Vector::Zero(1), Vector::Ones(1), Vector::Constant(1, 2)};
+  const auto fb = forward_backward(model, obs);
+  const auto path = viterbi_decode(model, obs);
 
-  HierarchicalHMM hhmm({model});
-  FactorialHMM fhmm({model});
+  auto check = [&](const auto& hmm) {
+    const auto joint = hmm.smooth(obs);
+    REQUIRE(joint.log_likelihood == Catch::Approx(fb.log_likelihood));
+    REQUIRE(joint.log_alpha.isApprox(fb.log_alpha));
+    REQUIRE(joint.log_beta.isApprox(fb.log_beta));
+    REQUIRE(joint.gamma.isApprox(fb.gamma));
+    const auto decoded = hmm.viterbi(obs);
+    REQUIRE(decoded.states == path.states);
+    REQUIRE(decoded.log_probability == Catch::Approx(path.log_probability));
+    REQUIRE_THROWS_AS(hmm.smooth({}), HMMError);
+    REQUIRE_THROWS_AS(hmm.viterbi({}), HMMError);
+  };
+  check(HierarchicalHMM({model}));
+  check(FactorialHMM({model}));
+}
 
-  globeeyes::hmm::Observations empty;
-  REQUIRE_THROWS(hhmm.smooth(empty));
-  REQUIRE_THROWS(fhmm.smooth(empty));
+TEST_CASE("Extreme finite Gaussian scores still give normalized posteriors") {
+  using namespace globeeyes::hmm;
+  const auto model = Model::from_probabilities(Vector::Constant(2, 0.5), Matrix::Identity(2, 2),
+                                               std::make_unique<GaussianDiagEmission>(2, 1));
+  const Vector x = Vector::Constant(1, 1e9);
+  const Vector expected = Vector::Constant(2, 0.5);
+  REQUIRE(OnlineHMM(model).step(x).gamma.isApprox(expected));
+  REQUIRE(BatchHMM(model).filter({x}).gamma.row(0).transpose().isApprox(expected));
+  REQUIRE(BatchHMM(model).smooth({x}).gamma.row(0).transpose().isApprox(expected));
+  REQUIRE(FactorialHMM({model, model}).smooth({Vector::Constant(2, 1e9)}).gamma.isApprox(
+      Matrix::Constant(1, 4, 0.25)));
+
+  OnlineNSHMM online(model.log_pi(), model.emission().clone());
+  REQUIRE(online.step_first(x).gamma.isApprox(expected));
+  REQUIRE(online.step_next(x, model.log_a()).gamma.isApprox(expected));
+  const auto ns = NonStationaryModel::from_probabilities(model.pi(), {model.a()}, model.emission().clone());
+  REQUIRE(forward_backward_nonstationary(ns, {x, x}).gamma.isApprox(Matrix::Constant(2, 2, 0.5)));
 }

@@ -67,6 +67,7 @@ function(globeeyes_hmm_enable_tests)
     tests/test_student_t_emission.cpp
     tests/test_aic_bic.cpp
     tests/test_topology.cpp
+    tests/test_joint_topology.cpp
   )
   target_link_libraries(globeeyes_hmm_tests PRIVATE globeeyes_hmm::globeeyes_hmm Catch2::Catch2WithMain)
   add_test(NAME globeeyes_hmm_tests COMMAND globeeyes_hmm_tests)
