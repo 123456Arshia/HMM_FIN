@@ -3,6 +3,7 @@
 
 #include "globeeyes/hmm/algorithms/forward_backward.hpp"
 #include "globeeyes/hmm/emissions/discrete.hpp"
+#include "globeeyes/hmm/error.hpp"
 
 #include <cmath>
 #include <vector>
@@ -73,5 +74,15 @@ TEST_CASE("forward_backward matches brute force on small discrete HMM") {
     for (int i = 0; i < K; ++i) {
       REQUIRE(fb.gamma(t, i) == Catch::Approx(gamma_bruteforce(t, i)).epsilon(1e-12));
     }
+  }
+}
+
+TEST_CASE("Discrete inference and training reject invalid categories before narrowing") {
+  using namespace globeeyes::hmm;
+  DiscreteEmission emission(1, 2);
+  for (Real category : {-0.1, 0.4, 2.0, 4294967296.0, 1e300}) {
+    const Vector x = Vector::Constant(1, category);
+    REQUIRE_THROWS_AS(emission.log_prob(0, x), HMMError);
+    REQUIRE_THROWS_AS(emission.m_step({x}, Matrix::Ones(1, 1)), HMMError);
   }
 }

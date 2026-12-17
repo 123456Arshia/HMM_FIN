@@ -1,89 +1,55 @@
-#include "globeeyes/hmm/algorithms/viterbi.hpp"
+#include "batch_inference.hpp"
 
 #include "globeeyes/hmm/error.hpp"
 
 #include <cmath>
-#include <limits>
 
 namespace globeeyes::hmm {
-namespace {
+namespace detail {
 
-Matrix emission_log_probs(const Model& model, const Observations& observations) {
-  const Index t = static_cast<Index>(observations.size());
-  const int k = model.num_states();
-  Matrix log_b(t, k);
-
-  for (Index row = 0; row < t; ++row) {
-    const auto& x = observations[static_cast<std::size_t>(row)];
-    for (int i = 0; i < k; ++i) {
-      log_b(row, i) = model.emission().log_prob(i, x);
-    }
-  }
-
-  return log_b;
-}
-
-}  // namespace
-
-ViterbiResult viterbi_decode(const Model& model, const Observations& observations) {
-  model.validate();
-  const Index t = static_cast<Index>(observations.size());
-  if (t == 0) {
-    throw HMMError("viterbi_decode: empty observations");
-  }
-  const int k = model.num_states();
-
-  const Matrix log_b = emission_log_probs(model, observations);
-
-  Matrix delta(t, k);
-  Eigen::Matrix<int, Eigen::Dynamic, Eigen::Dynamic> psi(t, k);
-
-  delta.row(0) = model.log_pi().transpose() + log_b.row(0);
-  psi.row(0).setZero();
-
+ViterbiResult viterbi_log(const Vector& log_pi, const Matrix& log_b, const MaxTransition& transition) {
+  const Index t = log_b.rows();
+  const Index k = log_pi.size();
+  Eigen::MatrixXi psi(k, t - 1);
+  Eigen::VectorXi predecessors(k);
+  Vector delta = log_pi + log_b.row(0).transpose();
   for (Index row = 1; row < t; ++row) {
-    for (int j = 0; j < k; ++j) {
-      Real best = -std::numeric_limits<Real>::infinity();
-      int best_i = 0;
-      for (int i = 0; i < k; ++i) {
-        const Real candidate = delta(row - 1, i) + model.log_a()(i, j);
-        if (candidate > best) {
-          best = candidate;
-          best_i = i;
-        }
-      }
-      delta(row, j) = best + log_b(row, j);
-      psi(row, j) = best_i;
-    }
+    delta = transition(delta, predecessors) + log_b.row(row).transpose();
+    psi.col(row - 1) = predecessors;
   }
 
-  Real best = -std::numeric_limits<Real>::infinity();
-  int best_state = 0;
-  for (int i = 0; i < k; ++i) {
-    if (delta(t - 1, i) > best) {
-      best = delta(t - 1, i);
-      best_state = i;
-    }
-  }
-  if (!std::isfinite(best)) {
+  Index state = 0;
+  ViterbiResult result;
+  result.log_probability = delta.maxCoeff(&state);
+  if (!std::isfinite(result.log_probability)) {
     throw HMMError("viterbi_decode: best path log-probability not finite");
   }
-
-  std::vector<int> states(static_cast<std::size_t>(t));
-  states[static_cast<std::size_t>(t - 1)] = best_state;
-  for (Index row = t - 2; row >= 0; --row) {
-    states[static_cast<std::size_t>(row)] =
-        psi(row + 1, states[static_cast<std::size_t>(row + 1)]);
-    if (row == 0) {
-      break;
-    }
+  result.states.resize(static_cast<std::size_t>(t));
+  result.states.back() = static_cast<int>(state);
+  for (Index row = t - 1; row > 0; --row) {
+    state = psi(state, row - 1);
+    result.states[static_cast<std::size_t>(row - 1)] = static_cast<int>(state);
   }
-
-  ViterbiResult result;
-  result.states = std::move(states);
-  result.log_probability = best;
   return result;
 }
 
-}  // namespace globeeyes::hmm
+}  // namespace detail
 
+ViterbiResult viterbi_decode(const Model& model, const Observations& observations) {
+  model.validate();
+  if (observations.empty()) {
+    throw HMMError("viterbi_decode: empty observations");
+  }
+  const auto transition = [&](const Vector& scores, Eigen::VectorXi& predecessors) {
+    Vector out(scores.size());
+    for (Index j = 0; j < scores.size(); ++j) {
+      Index best = 0;
+      out(j) = (scores + model.log_a().col(j)).maxCoeff(&best);
+      predecessors(j) = static_cast<int>(best);
+    }
+    return out;
+  };
+  return detail::viterbi_log(model.log_pi(), detail::emission_log_probs(model, observations), transition);
+}
+
+}  // namespace globeeyes::hmm

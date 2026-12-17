@@ -309,9 +309,8 @@ inline NonStationaryForwardBackwardResult forward_backward_nonstationary(const N
 
   Matrix gamma(t, k);
   for (Index row = 0; row < t; ++row) {
-    Vector log_gamma = log_alpha.row(row).transpose() + log_beta.row(row).transpose();
-    log_gamma.array() -= log_likelihood;
-    gamma.row(row) = log_gamma.array().exp().transpose();
+    const Vector posterior = (log_alpha.row(row) + log_beta.row(row)).transpose();
+    gamma.row(row) = softmax_from_log(posterior).transpose();
   }
 
   NonStationaryForwardBackwardResult result;
@@ -487,14 +486,13 @@ inline OnlineNSHMM::StepResult OnlineNSHMM::step_first(const Eigen::Ref<const Ve
     log_b(i) = emission_->log_prob(i, x_0);
   }
 
-  const Vector log_unnorm = log_pi_ + log_b;
-  const Real log_z = logsumexp(log_unnorm);
+  Vector log_unnorm = log_pi_ + log_b;
+  const Real log_z = detail::try_log_normalize(log_unnorm);
   if (!std::isfinite(log_z)) {
     throw HMMError("OnlineNSHMM::step_first: normalization constant is not finite");
   }
 
-  log_gamma_ = log_unnorm;
-  log_gamma_.array() -= log_z;
+  log_gamma_.swap(log_unnorm);
   gamma_ = log_gamma_.array().exp().matrix();
 
   initialized_ = true;
@@ -530,14 +528,13 @@ inline OnlineNSHMM::StepResult OnlineNSHMM::step_next(const Eigen::Ref<const Vec
     log_pred(j) = logsumexp(tmp);
   }
 
-  const Vector log_unnorm = log_pred + log_b;
-  const Real log_z = logsumexp(log_unnorm);
+  Vector log_unnorm = log_pred + log_b;
+  const Real log_z = detail::try_log_normalize(log_unnorm);
   if (!std::isfinite(log_z)) {
     throw HMMError("OnlineNSHMM::step_next: normalization constant is not finite");
   }
 
-  log_gamma_ = log_unnorm;
-  log_gamma_.array() -= log_z;
+  log_gamma_.swap(log_unnorm);
   gamma_ = log_gamma_.array().exp().matrix();
 
   log_likelihood_ += log_z;

@@ -41,13 +41,12 @@ struct OnlineHMM::Impl {
     }
 
     Vector log_unnorm = log_pred + log_b;
-    const Real log_z = logsumexp(log_unnorm);
+    const Real log_z = detail::try_log_normalize(log_unnorm);
     if (!std::isfinite(log_z)) {
       throw HMMError("OnlineHMM::step: normalization constant is not finite");
     }
 
-    log_gamma = log_unnorm;
-    log_gamma.array() -= log_z;
+    log_gamma.swap(log_unnorm);
     gamma = log_gamma.array().exp().matrix();
 
     initialized = true;

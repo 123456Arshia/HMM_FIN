@@ -22,14 +22,17 @@ globeeyes::hmm::Observations simulate_discrete(const globeeyes::hmm::Vector& pi,
 
   int state = init(rng);
   for (int t = 0; t < T; ++t) {
-    std::discrete_distribution<int> emit(B.row(state).data(), B.row(state).data() + M);
+    // MatrixXd is column-major. Materialize each row before using a pointer range.
+    const globeeyes::hmm::RowVector emissions = B.row(state);
+    std::discrete_distribution<int> emit(emissions.data(), emissions.data() + M);
     const int category = emit(rng);
 
     globeeyes::hmm::Vector x(1);
     x(0) = static_cast<double>(category);
     obs.push_back(std::move(x));
 
-    std::discrete_distribution<int> next(A.row(state).data(), A.row(state).data() + K);
+    const globeeyes::hmm::RowVector transitions = A.row(state);
+    std::discrete_distribution<int> next(transitions.data(), transitions.data() + K);
     state = next(rng);
   }
 

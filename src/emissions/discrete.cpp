@@ -9,15 +9,15 @@
 namespace globeeyes::hmm {
 namespace {
 
-int decode_category(const Eigen::Ref<const Vector>& x) {
+int decode_category(const Eigen::Ref<const Vector>& x, int num_categories) {
   if (x.size() != 1) {
-    throw HMMError("DiscreteEmission::log_prob: expected 1D observation (category id)");
+    throw HMMError("DiscreteEmission: expected 1D observation (category id)");
   }
   const Real raw = x(0);
-  if (!std::isfinite(raw)) {
-    throw HMMError("DiscreteEmission::log_prob: category id must be finite");
+  if (!std::isfinite(raw) || raw < 0 || raw >= num_categories || raw != std::trunc(raw)) {
+    throw HMMError("DiscreteEmission: category ID must be an integer in [0, num_categories)");
   }
-  return static_cast<int>(std::llround(raw));
+  return static_cast<int>(raw);
 }
 
 }  // namespace
@@ -74,10 +74,7 @@ Real DiscreteEmission::log_prob(int state, const Eigen::Ref<const Vector>& x) co
   if (state < 0 || state >= k_) {
     throw HMMError("DiscreteEmission::log_prob: invalid state index");
   }
-  const int category = decode_category(x);
-  if (category < 0 || category >= m_) {
-    throw HMMError("DiscreteEmission::log_prob: category out of range");
-  }
+  const int category = decode_category(x, m_);
 
   const Real p = probs_(state, category);
   if (p <= 0.0) {
@@ -97,10 +94,7 @@ void DiscreteEmission::m_step(const Observations& observations, const Eigen::Ref
 
   Matrix counts = Matrix::Zero(k_, m_);
   for (Index row = 0; row < t; ++row) {
-    const int category = decode_category(observations[static_cast<std::size_t>(row)]);
-    if (category < 0 || category >= m_) {
-      throw HMMError("DiscreteEmission::m_step: category out of range");
-    }
+    const int category = decode_category(observations[static_cast<std::size_t>(row)], m_);
     for (int i = 0; i < k_; ++i) {
       counts(i, category) += gamma(row, i);
     }
