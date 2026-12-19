@@ -1,0 +1,103 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[margin=22mm,top=22mm,bottom=22mm,headheight=16pt,headsep=13pt,footskip=27pt]{geometry}
+\usepackage{amsmath,newpxtext,newpxmath}
+\usepackage{microtype,graphicx,booktabs,xcolor,fancyhdr}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{142D47}
+\definecolor{teal}{HTML}{006F73}
+\definecolor{muted}{HTML}{476073}
+\definecolor{line}{HTML}{B9CBD5}
+\hypersetup{colorlinks=true,urlcolor=teal,linkcolor=teal,
+ pdftitle={Hidden-state inference and forecast errors in GlobeEyes HMM},
+ pdfsubject={Numerical checks and a simulation of transition misspecification},
+ pdfauthor={Arshia Taghavinejad}}
+\newcommand{\repo}{https://github.com/123456Arshia/HMM_FIN}
+\newcommand{\smallcap}[1]{{\sffamily\bfseries\fontsize{8.5}{10}\selectfont\textls[105]{#1}}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\color{teal}\smallcap{GLOBEEYES HMM}}
+\fancyhead[R]{\color{muted}\smallcap{SOFTWARE VALIDATION \quad / \quad DECEMBER 2026}}
+\fancyfoot[L]{\sffamily\small\href{\repo}{github.com/123456Arshia/HMM\_FIN}}
+\fancyfoot[R]{\sffamily\small\color{muted}Technical report \hspace{8pt} \textbf{\thepage}\,/\,2}
+\renewcommand{\headrule}{\color{line}\hrule width\headwidth height .55pt}
+\renewcommand{\footrule}{\color{line}\hrule width\headwidth height .55pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{1em}
+\newcommand{\topic}[2]{\par\addvspace{9pt}{\sffamily\bfseries\fontsize{13.5}{16}\selectfont
+  \textcolor{teal}{#1}\hspace{9pt}#2\par}\nopagebreak}
+\newcommand{\headline}[1]{{\sffamily\bfseries\fontsize{24}{27}\selectfont #1\par}}
+\newcommand{\captionline}[1]{{\color{muted}\sffamily\fontsize{9.3}{11.6}\selectfont #1\par}}
+\begin{document}
+\color{ink}
+\headline{Hidden-state inference and forecast errors\\in GlobeEyes HMM}
+{\sffamily\color{muted}Arshia Taghavinejad \quad\textbar\quad Numerical validation and simulation\par}
+
+A hidden Markov model can compute a posterior accurately and still produce poor forecasts.
+This report checks the calculations against every hidden path in a small model, then measures the cost of assuming that a rapidly switching state is persistent.
+
+\topic{01}{What did the model know at step 10?}
+Consider two hidden states, $Z_t\in\{0,1\}$, and a sequence of binary observations $X_t$.
+The first state is 1 with probability 0.40. The transition matrix $A$ and emission matrix $B$ use the current state as the row index. Their columns correspond to the next state and the observed symbol, respectively.
+\[
+ A=\begin{pmatrix}0.91&0.09\\0.12&0.88\end{pmatrix}
+ \qquad
+ B=\begin{pmatrix}0.77&0.23\\0.27&0.73\end{pmatrix}.
+\]
+At step 10 a zero interrupts two ones. The filter assigns a probability of \textbf{34.1\%} to state 1 given the first ten symbols. Four ones follow. When the smoother uses all 24 symbols, the probability for the same step rises to \textbf{74.1\%}. The Viterbi path stays in state 1 from steps 8 to 14.
+
+\includegraphics[width=\linewidth]{figures/inference.pdf}
+\captionline{\textbf{Figure 1.} A hand-selected sequence illustrates the effect of later evidence. Each circle uses only the symbols through that step. Squares use the complete sequence. The bottom row shows the single most probable joint path. \href{\repo/blob/main/results/trace.csv}{View all 300 prefix estimates.}}
+
+A one-step forecast made at step 10 must use the filtered value. Applying the transition probabilities gives $0.09(1-0.3407)+0.88(0.3407)\approx 0.3591$ for state 1 at step 11. Using the smoothed value here would leak information from the future.
+
+\topic{02}{Checking the recursions by enumeration}
+For each of the 510 binary strings of lengths 1 through 8, a separate calculation multiplies the initial, transition and emission probabilities along every possible path. Summing the products yields the likelihood. Restricting the sum to paths through one state and dividing by the likelihood yields its posterior. Taking the largest product checks the Viterbi score, allowing ties [1].
+
+Across 87,380 observation--path pairs, 3,586 time positions and 4,590 forecast distributions at horizons 0 through 8, the largest absolute discrepancy was $4.44\times10^{-15}$ in a batch log likelihood. All checks passed the $10^{-11}$ tolerance. This result covers one positive-probability model on short sequences. The \href{\repo/blob/main/studies/exhaustive.md}{error table} gives the counts and precision for each calculation.
+
+\newpage
+\headline{When switching rates are wrong}
+\topic{03}{A controlled change in persistence}
+The fast generator switches from 0 to 1 with probability 0.39 and from 1 to 0 with probability 0.52. Both generators share the initial distribution, emissions and stationary state-1 probability $q=3/7$. Each generates 256 sequences of length 256 with distinct seeds. Both models forecast the same fast sequences. All parameters are fixed in advance.
+
+At each origin $t=1,\ldots,236$, only $X_{1:t}$ is available. Let $p_t$ be the filtered probability of state 1. For an assumed transition matrix with second eigenvalue $\lambda$, the $h$-step forecast is
+\[
+  p_{t+h\mid t}=q+(p_t-q)\lambda^h,\qquad h\in\{1,5,20\}.
+\]
+After one step, 79\% of the deviation from equilibrium remains under the persistent model and 9\% under the fast model. Python uses this identity to check all 2,304 C++ sequence scores.
+
+\topic{04}{Does the forecast beat a constant probability?}
+The binary Brier score averages $(p_{t+h\mid t}-Z_{t+h})^2$ over origins [2]. Each sequence's gain equals its baseline score at $q$ minus its model score. Positive gain favours the model. The Monte Carlo standard error (MCSE) is the sample standard deviation of paired gains divided by $\sqrt{256}$. Using whole sequences accounts for overlapping forecast origins.
+
+{\centering\small\sffamily
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\toprule
+\textbf{Source} & \textbf{Model} & \textbf{Steps} & \textbf{Brier} & \textbf{Constant} & \textbf{Gain} & \textbf{MCSE}\\
+\midrule
+Persistent & Persistent & 1 & 0.182009 & 0.244532 & $+0.062523$ & 0.001357 \\
+ & & 5 & 0.235757 & 0.244622 & $+0.008866$ & 0.000706 \\
+ & & 20 & 0.244513 & 0.244516 & $+0.000003$ & 0.000024 \\
+\addlinespace[4pt]
+Fast & Persistent & 1 & 0.286652 & 0.245131 & $-0.041521$ & 0.000901 \\
+ & & 5 & 0.253112 & 0.245216 & $-0.007897$ & 0.000363 \\
+ & & 20 & 0.245249 & 0.245239 & $-0.000009$ & 0.000012 \\
+\addlinespace[4pt]
+Fast & Fast & 1 & 0.244722 & 0.245131 & $+0.000409$ & 0.000094 \\
+ & & 5 & 0.245216 & 0.245216 & $-1.08\times10^{-9}$ & $6.12\times10^{-9}$ \\
+ & & 20 & 0.245239 & 0.245239 & 0 & 0 \\
+\bottomrule
+\end{tabular*}\par}
+\captionline{\textbf{Table 1.} Mean scores and gains are rounded separately. At 20 steps, the fast model's closed-form probability rounds to the baseline in double precision. \href{\repo/blob/main/results/summary.csv}{Full results} \enspace\textbar\enspace \href{\repo/tree/main/studies}{Reproduction instructions}}
+
+\topic{05}{What the comparison establishes}
+On fast sequences, the persistent model lost 0.04152 Brier points to the constant at one step. Correcting the transition matrix yielded a gain of only 0.00041 over the same constant. Fast switching leaves little information about the next state.
+
+The simulator reveals the true state for scoring. This study does not test parameter recovery, a change of regime dynamics within a sequence, or the predictability of asset returns.
+
+\vfill
+\captionline{\textbf{[1]} L. R. Rabiner (1989). \href{https://doi.org/10.1109/5.18626}{A tutorial on hidden Markov models and selected applications in speech recognition.} \emph{Proceedings of the IEEE} 77(2), 257--286.}
+\captionline{\textbf{[2]} T. Gneiting and A. E. Raftery (2007). \href{https://doi.org/10.1198/016214506000001437}{Strictly proper scoring rules, prediction, and estimation.} \emph{Journal of the American Statistical Association} 102(477), 359--378.}
+\captionline{\textbf{Provenance.} This software report has not undergone peer review. AI assistance contributed to the validation design, implementation, analysis and writing. The repository includes the data and independent scoring code.}
+\end{document}

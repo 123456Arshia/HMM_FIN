@@ -1,6 +1,7 @@
 #include "observations.hpp"
 
 #include "globeeyes/hmm/algorithms/baum_welch.hpp"
+#include "globeeyes/hmm/algorithms/forward_backward.hpp"
 #include "globeeyes/hmm/io/model_serde.hpp"
 
 #include <iostream>
@@ -36,11 +37,14 @@ int main(int argc, char** argv) {
     opts.pseudocount = 1e-9;
 
     const auto trained = globeeyes::hmm::baum_welch_train(initial, observations, opts);
+    // The iteration history records scores before each parameter update.
+    const auto final_score = globeeyes::hmm::filter_posteriors(trained.model, observations).log_likelihood;
     globeeyes::hmm::save_model_json(trained.model, out_model_path);
 
     for (std::size_t i = 0; i < trained.log_likelihoods.size(); ++i) {
       std::cerr << "iter " << i << ": logL=" << trained.log_likelihoods[i] << "\n";
     }
+    std::cerr << "final log_likelihood=" << final_score << "\n";
   } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << '\n';
     return 1;

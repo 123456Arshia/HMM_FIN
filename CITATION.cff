@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Please cite the software and record the exact Git commit used in your experiment."
+title: "GlobeEyes HMM"
+type: software
+authors:
+  - family-names: Taghavinejad
+    given-names: Arshia
+repository-code: "https://github.com/123456Arshia/HMM_FIN"
+abstract: "A C++17 library for hidden Markov model inference, state forecasting and parameter estimation, with reproducible numerical checks and synthetic experiments."
+keywords:
+  - hidden Markov models
+  - state estimation
+  - probabilistic forecasting
+  - C++

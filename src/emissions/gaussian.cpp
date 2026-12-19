@@ -128,13 +128,13 @@ std::unique_ptr<GaussianDiagEmission> GaussianDiagEmission::from_json(const nloh
   if (!j.is_object()) {
     throw HMMError("GaussianDiagEmission::from_json: expected object");
   }
-  const int k = j.at("K").get<int>();
-  const int d = j.at("d").get<int>();
+  const int k = dimension_from_json(j, "K");
+  const int d = dimension_from_json(j, "d");
   Matrix means = matrix_from_json(j.at("means"), k, d);
   Matrix variances = matrix_from_json(j.at("variances"), k, d);
   auto emission = std::make_unique<GaussianDiagEmission>(std::move(means), std::move(variances));
   if (j.contains("min_variance")) {
-    emission->set_min_variance(j.at("min_variance").get<Real>());
+    emission->set_min_variance(finite_real_from_json(j.at("min_variance")));
   }
   return emission;
 }

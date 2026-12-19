@@ -16,6 +16,10 @@ run_cli(0 "log_likelihood=-10[.]15" "${infer}" "${model}" "${csv}" smooth)
 run_cli(0 "globeeyes[.]hmm[.]features[.]v1" "${infer}" "${model}" "${csv}" online)
 run_cli(0 "0[.]999849" "${stream}" "${model}")
 file(REMOVE "${trained}")
+# At the first iteration cap the pre-update score is -10.1513. Rescoring
+# the saved model independently must agree with the reported final score.
+run_cli(0 "final log_likelihood=-5[.]71409" "${train}" "${model}" "${csv}" "${trained}" 1)
+run_cli(0 "log_likelihood=-5[.]71409" "${infer}" "${trained}" "${csv}" smooth)
 run_cli(0 "iter 1" "${train}" "${model}" "${csv}" "${trained}" 3)
 run_cli(0 "gaussian_diag" "${inspect}" "${trained}")
 run_cli(0 "log_likelihood=-5[.]70" "${infer}" "${trained}" "${csv}" smooth)
@@ -29,3 +33,10 @@ endforeach()
 file(WRITE "${invalid}" "\n")
 run_cli(1 "no observations" "${infer}" "${model}" "${invalid}" online)
 file(REMOVE "${trained}" "${invalid}")
+
+# Verify the worked example's time-10 posteriors and the complete decoded path.
+set(binary_model "${CMAKE_CURRENT_LIST_DIR}/../examples/persistent.json")
+set(symbols "${CMAKE_CURRENT_LIST_DIR}/../examples/symbols.csv")
+run_cli(0 "0[.]34066584" "${infer}" "${binary_model}" "${symbols}" online)
+run_cli(0 "0[.]74128919" "${infer}" "${binary_model}" "${symbols}" smooth)
+run_cli(0 "0,0,0,0,0,0,0,1,1,1,1,1,1,1,0,0,0,0,0,0,0,1,1,1" "${infer}" "${binary_model}" "${symbols}" viterbi)

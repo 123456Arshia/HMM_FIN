@@ -121,8 +121,8 @@ std::unique_ptr<DiscreteEmission> DiscreteEmission::from_json(const nlohmann::js
   if (!j.is_object()) {
     throw HMMError("DiscreteEmission::from_json: expected object");
   }
-  const int k = j.at("K").get<int>();
-  const int m = j.at("categories").get<int>();
+  const int k = dimension_from_json(j, "K");
+  const int m = dimension_from_json(j, "categories");
   Matrix probs = matrix_from_json(j.at("probabilities"), k, m);
   return std::make_unique<DiscreteEmission>(std::move(probs));
 }

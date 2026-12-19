@@ -182,11 +182,8 @@ Model Model::from_json(const nlohmann::json& j) {
       throw HMMError("Model::from_json: unsupported schema: " + schema);
     }
   }
-  const int k = j.at("K").get<int>();
-  const int d = j.contains("d") ? j.at("d").get<int>() : -1;
-  if (d != -1 && d <= 0) {
-    throw HMMError("Model::from_json: d must be positive");
-  }
+  const int k = dimension_from_json(j, "K");
+  const int d = j.contains("d") ? dimension_from_json(j, "d") : -1;
   const auto pi = vector_from_json(j.at("pi"), k);
   const auto a = matrix_from_json(j.at("A"), k, k);
   auto emission = emission_from_json(j.at("emission"));
